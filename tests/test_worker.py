@@ -1,13 +1,10 @@
 import asyncio
 
-import pytest
-
 from beanie_batteries_queue import State
 from beanie_batteries_queue.worker import Worker
 from tests.tasks import SimpleTask, AnotherSimpleTask
 
 
-@pytest.mark.asyncio
 class TestWorker:
     async def test_worker_starts_and_stops_queues(self):
         # Set up two different task types
@@ -21,7 +18,7 @@ class TestWorker:
 
         # Start the worker
         task = asyncio.create_task(worker.start())
-        await asyncio.sleep(1)  # Allow some time for queues to start
+        await asyncio.sleep(1)
 
         # Stop the worker
         worker.stop()

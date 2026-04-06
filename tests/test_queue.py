@@ -53,7 +53,7 @@ class TestQueue:
     async def test_queue_start_stop(self):
         queue = SimpleTask.queue()
         task = asyncio.create_task(queue.start())
-        await asyncio.sleep(1)  # Let the queue start
+        await asyncio.sleep(1)
         assert queue.running is True
         queue.stop()
         await task

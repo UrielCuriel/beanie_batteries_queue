@@ -1,8 +1,9 @@
 import asyncio
+import uuid
 
-import pytest as pytest
-from beanie import init_beanie
-from motor.motor_asyncio import AsyncIOMotorClient
+import pytest_asyncio
+from beanie import Document, init_beanie
+from pymongo import AsyncMongoClient
 
 from tests.tasks import (
     SimpleTask,
@@ -18,58 +19,67 @@ from tests.tasks import (
     ScheduledTaskWithInterval,
 )
 
-from beanie.odm.utils.pydantic import IS_PYDANTIC_V2
-
-if IS_PYDANTIC_V2:
-    from pydantic_settings import BaseSettings
-else:
-    from pydantic import BaseSettings
-
-
-class Settings(BaseSettings):
-    mongodb_dsn: str = "mongodb://localhost:27017/beanie_db"
-    mongodb_db_name: str = "beanie_queue_db"
-
-
-@pytest.fixture
-def settings():
-    return Settings()
+ALL_MODELS: list[type[Document]] = [
+    SimpleTask,
+    TaskWithDirectDependency,
+    TaskWithAllOfDependency,
+    TaskWithAnyOfDependency,
+    TaskWithOptionalDependency,
+    TaskWithOptionalAllOfDependency,
+    TaskWithOptionalAnyOfDependency,
+    SimpleScheduledTask,
+    AnotherSimpleTask,
+    SimpleTaskWithLongProcessingTime,
+    ScheduledTaskWithInterval,
+]
 
 
-@pytest.fixture()
-def cli(settings):
-    client = AsyncIOMotorClient(settings.mongodb_dsn)
-    client.get_io_loop = asyncio.get_running_loop
-    return client
+@pytest_asyncio.fixture(scope="function")
+async def db_name() -> str:
+    """Generate a unique database name per test."""
+    return f"beanie_queue_test_{uuid.uuid4().hex}"
 
 
-@pytest.fixture()
-def db(cli, settings):
-    return cli[settings.mongodb_db_name]
+@pytest_asyncio.fixture(scope="function")
+async def mongo_client(db_name: str):
+    """Create an async MongoDB client for tests.
+
+    Uses pymongo's native AsyncMongoClient (Beanie 2.x).
+    Retries ping with exponential backoff to wait for availability.
+
+    Yields:
+        AsyncMongoClient ready to use.
+    """
+    uri = "mongodb://localhost:27017"
+    client = AsyncMongoClient(uri, appname="pytest-session")
+
+    for attempt in range(10):
+        try:
+            await client.admin.command({"ping": 1})
+            break
+        except Exception:
+            if attempt == 9:
+                raise
+            await asyncio.sleep(0.5 * (attempt + 1))
+
+    yield client
+
+    await client.drop_database(db_name)
+    client.close()
 
 
-@pytest.fixture(autouse=True)
-async def init(db):
-    models = [
-        SimpleTask,
-        TaskWithDirectDependency,
-        TaskWithAllOfDependency,
-        TaskWithAnyOfDependency,
-        TaskWithOptionalDependency,
-        TaskWithOptionalAllOfDependency,
-        TaskWithOptionalAnyOfDependency,
-        SimpleScheduledTask,
-        AnotherSimpleTask,
-        SimpleTaskWithLongProcessingTime,
-        ScheduledTaskWithInterval,
-    ]
-    await init_beanie(
-        database=db,
-        document_models=models,
-    )
+@pytest_asyncio.fixture(autouse=True, scope="function")
+async def init(db_name: str, mongo_client: AsyncMongoClient):
+    """Initialize Beanie for each test with all registered models.
 
-    yield None
+    Uses an isolated database name to guarantee independence between
+    concurrent or parameterized tests.
+    """
+    test_db = mongo_client.get_database(db_name)
+    await init_beanie(database=test_db, document_models=ALL_MODELS)
 
-    for model in models:
-        await model.get_motor_collection().drop()
-        await model.get_motor_collection().drop_indexes()
+    yield
+
+    for model in ALL_MODELS:
+        await model.get_pymongo_collection().drop()
+        await model.get_pymongo_collection().drop_indexes()

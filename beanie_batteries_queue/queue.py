@@ -1,7 +1,6 @@
 import asyncio
 from multiprocessing.synchronize import Event
-from typing import TYPE_CHECKING, Optional
-from typing import Type
+from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from beanie_batteries_queue.task import Task
@@ -10,9 +9,9 @@ if TYPE_CHECKING:
 class Queue:
     def __init__(
         self,
-        task_model: Type["Task"],
+        task_model: type["Task"],
         sleep_time: int = 1,
-        stop_event: Optional[Event] = None,
+        stop_event: Event | None = None,
     ):
         """
         Initialize the Queue.

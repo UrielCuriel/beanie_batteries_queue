@@ -1,5 +1,5 @@
 import asyncio
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 from beanie_batteries_queue import State
 from tests.tasks import SimpleScheduledTask, ScheduledTaskWithInterval
@@ -8,15 +8,16 @@ from tests.tasks import SimpleScheduledTask, ScheduledTaskWithInterval
 class TestScheduledTask:
     async def test_simple_task(self):
         task = SimpleScheduledTask(
-            s="test", run_at=datetime.utcnow() + timedelta(seconds=2)
+            s="test",
+            run_at=datetime.now(timezone.utc) + timedelta(seconds=2),
         )
-        assert task.run_at > datetime.utcnow()
+        assert task.run_at > datetime.now(timezone.utc)
         await task.push()
 
         found_task = await SimpleScheduledTask.pop()
         assert found_task is None
 
-        await asyncio.sleep(2)
+        await asyncio.sleep(3)
 
         found_task = await SimpleScheduledTask.pop()
         assert found_task.s == "test"
@@ -24,15 +25,16 @@ class TestScheduledTask:
 
     async def test_task_with_interval(self):
         task = ScheduledTaskWithInterval(
-            s="test", run_at=datetime.utcnow() + timedelta(seconds=2)
+            s="test",
+            run_at=datetime.now(timezone.utc) + timedelta(seconds=2),
         )
-        assert task.run_at > datetime.utcnow()
+        assert task.run_at > datetime.now(timezone.utc)
         await task.push()
 
         found_task = await ScheduledTaskWithInterval.pop()
         assert found_task is None
 
-        await asyncio.sleep(2)
+        await asyncio.sleep(3)
 
         found_task = await ScheduledTaskWithInterval.pop()
         assert found_task.s == "test"

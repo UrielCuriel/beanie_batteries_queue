@@ -1,14 +1,14 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from enum import Enum
 from multiprocessing.synchronize import Event
-from typing import Optional, Dict, ClassVar
+from typing import ClassVar
 
 from beanie import Document
 from beanie.odm.enums import SortDirection
 from beanie.odm.queries.update import UpdateResponse
-from beanie.odm.utils.pydantic import get_model_fields, get_extra_field_info
+from beanie.odm.utils.pydantic import get_extra_field_info, get_model_fields
 from pydantic import Field
-from pymongo import DESCENDING, ASCENDING
+from pymongo import ASCENDING, DESCENDING
 
 from beanie_batteries_queue.queue import Queue
 
@@ -35,8 +35,10 @@ class DependencyType(str, Enum):
 class Task(Document):
     state: State = State.CREATED
     priority: Priority = Priority.MEDIUM
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    _dependency_fields: ClassVar[Optional[Dict[str, DependencyType]]] = None
+    created_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc)
+    )
+    _dependency_fields: ClassVar[dict[str, DependencyType] | None] = None
 
     class Settings:
         indexes = [
@@ -63,7 +65,7 @@ class Task(Document):
         await self.save()
 
     @classmethod
-    async def pop(cls) -> Optional["Task"]:
+    async def pop(cls) -> "Task | None":
         """
         Get the first task from the queue
         :return:
@@ -113,7 +115,6 @@ class Task(Document):
         dependency_field: str, dependency_type: DependencyType
     ):
         if dependency_type == DependencyType.ALL_OF:
-            # TODO this looks tricky
             return {
                 dependency_field: {
                     "$not": {"$elemMatch": {"state": {"$ne": State.FINISHED}}}
@@ -150,7 +151,7 @@ class Task(Document):
     def queue(
         cls,
         sleep_time: int = 1,
-        stop_event: Optional[Event] = None,
+        stop_event: Event | None = None,
     ):
         """
         Get queue iterator

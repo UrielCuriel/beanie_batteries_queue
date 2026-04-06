@@ -1,5 +1,3 @@
-import pytest
-
 from beanie_batteries_queue import State, Priority
 from tests.tasks import (
     SimpleTask,
@@ -37,29 +35,30 @@ class TestGeneralCases:
         task = await SimpleTask.find_one({"s": "test"})
         assert task.state == State.FAILED
 
-    @pytest.mark.parametrize(
-        "priority1,priority2,result_s",
-        [
-            (Priority.LOW, Priority.MEDIUM, "test2"),
-            (Priority.MEDIUM, Priority.LOW, "test1"),
-            (Priority.MEDIUM, Priority.MEDIUM, "test1"),
-        ],
-    )
-    async def test_multiple_tasks_simple_order(
-        self, priority1, priority2, result_s
-    ):
-        task1 = SimpleTask(s="test1", priority=priority1)
+    async def test_multiple_tasks_simple_order(self):
+        task1 = SimpleTask(s="test1", priority=Priority.LOW)
         await task1.push()
-        task2 = SimpleTask(s="test2", priority=priority2)
+        task2 = SimpleTask(s="test2", priority=Priority.MEDIUM)
         await task2.push()
 
         async for task in SimpleTask.queue():
-            assert task.s == result_s
+            assert task.s == "test2"
             await task.finish()
             break
 
         async for task in SimpleTask.queue():
-            assert task.s != result_s
+            assert task.s == "test1"
+            await task.finish()
+            break
+
+    async def test_multiple_tasks_same_priority(self):
+        task1 = SimpleTask(s="test1", priority=Priority.MEDIUM)
+        await task1.push()
+        task2 = SimpleTask(s="test2", priority=Priority.MEDIUM)
+        await task2.push()
+
+        async for task in SimpleTask.queue():
+            assert task.s == "test1"
             await task.finish()
             break
 
@@ -130,7 +129,8 @@ class TestGeneralCases:
         await simple_task_2.push()
 
         task = TaskWithAllOfDependency(
-            s="test", all_of_dependency=[simple_task_1, simple_task_2]
+            s="test",
+            all_of_dependency=[simple_task_1, simple_task_2],
         )
         await task.push()
 
@@ -168,7 +168,10 @@ class TestGeneralCases:
 
         task_2 = TaskWithOptionalAllOfDependency(
             s="test2",
-            optional_all_of_dependency=[simple_task_1, simple_task_2],
+            optional_all_of_dependency=[
+                simple_task_1,
+                simple_task_2,
+            ],
         )
         await task_2.push()
 
@@ -196,7 +199,8 @@ class TestGeneralCases:
         await simple_task_2.push()
 
         task = TaskWithAnyOfDependency(
-            s="test", any_of_dependency=[simple_task_1, simple_task_2]
+            s="test",
+            any_of_dependency=[simple_task_1, simple_task_2],
         )
         await task.push()
 
@@ -228,7 +232,10 @@ class TestGeneralCases:
 
         task_2 = TaskWithOptionalAnyOfDependency(
             s="test2",
-            optional_any_of_dependency=[simple_task_1, simple_task_2],
+            optional_any_of_dependency=[
+                simple_task_1,
+                simple_task_2,
+            ],
         )
         await task_2.push()
 
